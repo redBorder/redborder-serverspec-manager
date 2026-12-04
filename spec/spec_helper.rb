@@ -25,3 +25,8 @@ options[:password] = if ENV['ASK_LOGIN_PASSWORD']
                        ENV['LOGIN_PASSWORD'] || 'redborder'
                      end
 set :ssh_options, options
+
+# Cluster names (<service>.service) are resolved through /etc/hosts (rb_update_hosts.sh)
+def service_name_resolvable?(name)
+  command("getent ahostsv4 #{name}.service").exit_status.zero?
+end
