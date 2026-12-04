@@ -38,10 +38,20 @@ describe 'OpenBao' do
   end
 
   # checked on the manager, not on the machine running rspec
-  vault_pipeline = '/etc/logstash/pipelines/vault'
-  describe file("#{vault_pipeline}/01_generic.conf"), if: file(vault_pipeline).directory? do
-    it { should be_symlink }
-    it { should be_linked_to '/run/rb-secrets/logstash/vault-generic.conf' }
+  vortex_dir = '/etc/redborder-vortex'
+  { "#{vortex_dir}/config.yml" => 'config.yml', "#{vortex_dir}/vortex.yml" => 'vortex.yml',
+    "#{vortex_dir}/pipelines/vault/01_generic.conf" => 'vault-generic.conf' }.each do |path, run_file|
+    describe file(path), if: file(vortex_dir).directory? do
+      it { should be_symlink }
+      it { should be_linked_to "/run/rb-secrets/redborder-vortex/#{run_file}" }
+    end
+  end
+
+  %w[s3.json security.toml].each do |f|
+    describe file("/etc/seaweedfs/#{f}"), if: file('/etc/seaweedfs').directory? do
+      it { should be_symlink }
+      it { should be_linked_to "/run/rb-secrets/seaweedfs/#{f}" }
+    end
   end
 end
 
