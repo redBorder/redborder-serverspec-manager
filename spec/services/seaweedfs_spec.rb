@@ -48,7 +48,7 @@ end
 
 if command('systemctl is-enabled seaweedfs-filer').stdout.strip == 'enabled'
   describe 'Checking the SeaweedFS configuration...' do
-    %w[/etc/seaweedfs/s3.json /etc/seaweedfs/security.toml].each do |config|
+    %w[/run/rb-secrets/seaweedfs/s3.json /run/rb-secrets/seaweedfs/security.toml].each do |config|
       describe file(config) do
         it { should exist }
         it { should be_mode 640 }
