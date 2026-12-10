@@ -7,7 +7,6 @@ set :os, family: 'redhat', release: '9', arch: 'x86_64'
 
 service = serv_consul = pkg = 'redborder-ale'
 # port = 7779
-API_ENDPOINT = 'http://localhost:8500/v1'
 
 describe "Checking packages for #{service}..." do
   describe package(pkg) do
@@ -34,18 +33,12 @@ describe "Checking #{service_status} service for #{service}..." do
     # end
 
     describe 'Registered in consul' do
-      service_json_cluster = command("curl -s #{API_ENDPOINT}/catalog/service/#{serv_consul} | jq -c 'group_by(.ID)[]'")
-      service_json_cluster = service_json_cluster.stdout.chomp.split("\n")
-      health_cluster = command("curl -s #{API_ENDPOINT}/health/service/#{serv_consul} | jq -r '.[].Checks[0].Status'")
-      health_cluster = health_cluster.stdout.chomp.split("\n")
+      registration = consul_registration(serv_consul)
       it 'Should be at least in one node' do
-        # expect(service_json_cluster.size).to be > 0 # redundant check
-        expect(health_cluster.size).to be > 0
+        expect(registration.size).to be > 0
       end
-      service_and_health = service_json_cluster.zip(health_cluster)
-      service_and_health.each do |service, health|
-        registered = JSON.parse(service)[0].key?('Address') && health == 'passing' # ? true : false
-        it 'Should be registered and enabled' do
+      registration.each do |node, registered|
+        it "Should be registered and enabled on #{node}" do
           expect(registered).to be true
         end
       end

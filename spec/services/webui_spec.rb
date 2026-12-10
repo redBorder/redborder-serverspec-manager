@@ -9,17 +9,7 @@ port = 8001
 service_status = command("systemctl is-enabled #{service}").stdout.strip
 
 def service_registered_and_healthy?(service)
-  api_endpoint = 'http://localhost:8500/v1'
-  service_json_cluster = command("curl -s #{api_endpoint}/catalog/service/#{service} | jq -c 'group_by(.ID)[]'")
-  service_json_cluster = service_json_cluster.stdout.chomp.split("\n")
-  health_cluster = command("curl -s #{api_endpoint}/health/service/#{service} | jq -r '.[].Checks[0].Status'")
-  health_cluster = health_cluster.stdout.chomp.split("\n")
-  service_and_health = service_json_cluster.zip(health_cluster)
-
-  service_and_health.all? do |service_json, health|
-    registered = JSON.parse(service_json)[0].key?('Address') && health == 'passing'
-    registered # return the result of the check for this service/health pair
-  end
+  consul_registration(service).values.all?
 end
 
 if service_status == 'enabled'

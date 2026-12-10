@@ -10,7 +10,6 @@ packages = %w[
 
 service = 'consul'
 ports = [8300, 8301, 8302, 8500]
-api_endpoint = 'http://localhost:8500/v1'
 
 describe "Checking packages for #{service}..." do
   packages.each do |package|
@@ -44,17 +43,12 @@ describe "Checking #{service_status} service for #{service}..." do
 
     # Use this block to test other services that need to be registered in consul
     describe "#{service} Registered in consul" do
-      service_json_cluster = command("curl -s #{api_endpoint}/catalog/service/#{service} | jq -c 'group_by(.ID)[]'")
-      service_json_cluster = service_json_cluster.stdout.chomp.split("\n")
+      registration = consul_registration(service)
       it "API response for #{service} should not be empty" do
-        expect(service_json_cluster).not_to be_empty
+        expect(registration).not_to be_empty
       end
-      health_cluster = command("curl -s #{api_endpoint}/health/service/#{service} | jq -r '.[].Checks[0].Status'")
-      health_cluster = health_cluster.stdout.chomp.split("\n")
-      service_and_health = service_json_cluster.zip(health_cluster)
-      service_and_health.each do |service, health|
-        registered = JSON.parse(service)[0].key?('Address') && health == 'passing' # ? true : false
-        it 'Should be registered and enabled' do
+      registration.each do |node, registered|
+        it "Should be registered and enabled on #{node}" do
           expect(registered).to be true
         end
       end

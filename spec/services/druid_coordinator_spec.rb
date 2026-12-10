@@ -8,7 +8,6 @@ packages = %w[
   redborder-druid cookbook-druid druid
 ]
 service = 'druid-coordinator'
-api_endpoint = 'http://localhost:8500/v1'
 
 describe "Checking #{packages}" do
   packages.each do |package|
@@ -27,14 +26,9 @@ describe "Checking #{packages}" do
   end
 
   describe 'Registered in consul' do
-    service_json_cluster = command("curl -s #{api_endpoint}/catalog/service/#{service} | jq -c 'group_by(.ID)[]'")
-    service_json_cluster = service_json_cluster.stdout.chomp.split("\n")
-    health_cluster = command("curl -s #{api_endpoint}/health/service/#{service} | jq -r '.[].Checks[0].Status'")
-    health_cluster = health_cluster.stdout.chomp.split("\n")
-    service_and_health = service_json_cluster.zip(health_cluster)
-    service_and_health.each do |srv, health|
-      registered = JSON.parse(srv)[0].key?('Address') && health == 'passing' # ? true : false
-      it 'Should be registered and enabled' do
+    registration = consul_registration(service)
+    registration.each do |node, registered|
+      it "Should be registered and enabled on #{node}" do
         expect(registered).to be true
       end
     end
