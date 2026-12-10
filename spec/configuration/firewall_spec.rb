@@ -57,8 +57,6 @@ describe 'Check existence of not allowed open ports' do
 
   describe 'Check existence of not allowed open ports in home zone' do
     valid_ports += Set.new [
-      '53/tcp',     # large DNS
-      '53/udp',     # short DNS
       '112/tcp',    # (vrrp)
       '2181/tcp',   # (zookeeper client)
       '2888/tcp',   # (zookeeper followers)
@@ -92,13 +90,6 @@ describe 'Check existence of not allowed open ports' do
       '19340/tcp',  # (seaweedfs volume gRPC)
       '9350/tcp',   # (seaweedfs filer)
       '19350/tcp',  # (seaweedfs filer gRPC)
-      '8300/tcp',   # (consul RPC)
-      '8301/tcp',   # (consul/serf LAN)
-      '8301/udp',   # (consul/serf LAN)
-      '8302/tcp',   # (consul/serf WAN)
-      '8302/udp',   # (consul/serf WAN)
-      '8400/tcp',   # (consul)           deprecated,TODO investigate to close
-      '8500/tcp',   # (consul web console)
       '9092/tcp',   # (kafka)
       '11211/tcp',  # (memcached)
       '11211/udp',  # (memcached)

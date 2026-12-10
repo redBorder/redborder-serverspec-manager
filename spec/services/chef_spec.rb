@@ -16,7 +16,7 @@ server_packages = %w[
 
 service = 'chef-client'
 config_file = '/etc/chef/client.rb'
-serv_consul = 'erchef'
+dns_name = 'erchef'
 
 describe "Checking packages for #{service}..." do
   packages.each do |package|
@@ -51,12 +51,9 @@ describe "Checking service_status for #{service}..." do
     it { should be_file }
   end
 
-  describe 'Registered in consul' do
-    registration = consul_registration(serv_consul)
-    registration.each do |node, registered|
-      it "Should be registered and enabled on #{node}" do
-        expect(registered).to be true
-      end
+  describe "#{dns_name}.service in /etc/hosts" do
+    it 'should resolve to the managers that run the service' do
+      expect(service_name_resolvable?(dns_name)).to be true
     end
   end
 end

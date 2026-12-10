@@ -15,10 +15,6 @@ files = %w[
 ]
 port = 514
 
-def service_registered_and_healthy?(service)
-  consul_registration(service).values.all?
-end
-
 describe "Checking packages for #{service}..." do
   packages.each do |package|
     describe package(package) do
@@ -56,8 +52,8 @@ if service_status == 'enabled'
       it { should be_listening }
     end
 
-    it 'should be registered and healthy in Consul' do
-      expect(service_registered_and_healthy?(service)).to be true
+    it 'should be resolved by its .service name (/etc/hosts)' do
+      expect(service_name_resolvable?(service)).to be true
     end
   end
 end

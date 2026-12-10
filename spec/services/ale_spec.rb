@@ -5,7 +5,7 @@ require 'set'
 require 'json'
 set :os, family: 'redhat', release: '9', arch: 'x86_64'
 
-service = serv_consul = pkg = 'redborder-ale'
+service = dns_name = pkg = 'redborder-ale'
 # port = 7779
 
 describe "Checking packages for #{service}..." do
@@ -32,15 +32,9 @@ describe "Checking #{service_status} service for #{service}..." do
     #   it { should be_listening }
     # end
 
-    describe 'Registered in consul' do
-      registration = consul_registration(serv_consul)
-      it 'Should be at least in one node' do
-        expect(registration.size).to be > 0
-      end
-      registration.each do |node, registered|
-        it "Should be registered and enabled on #{node}" do
-          expect(registered).to be true
-        end
+    describe "#{dns_name}.service in /etc/hosts" do
+      it 'should resolve to the managers that run the service' do
+        expect(service_name_resolvable?(dns_name)).to be true
       end
     end
 

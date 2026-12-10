@@ -7,10 +7,6 @@ set :os, family: 'redhat', release: '9', arch: 'x86_64'
 service = 'druid-historical'
 port = 8083
 
-def services_registered_and_healthy?(service)
-  consul_registration(service).values.all?
-end
-
 service_status = command("systemctl is-enabled #{service}").stdout.strip
 
 if service_status == 'enabled'
@@ -28,8 +24,8 @@ if service_status == 'enabled'
       it { should exist }
     end
 
-    it 'should be registered and healthy in Consul' do
-      expect(service_registered_and_healthy?(service)).to be true
+    it 'should be resolved by its .service name (/etc/hosts)' do
+      expect(service_name_resolvable?(service)).to be true
     end
   end
 end
