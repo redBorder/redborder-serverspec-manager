@@ -48,7 +48,6 @@ if service_status == 'enabled'
       end
     end
 
-    # 514 is shared with redborder-syslog2kafka: rsyslog keeps 127.0.0.1 when that one is enabled
     describe command("ss -H -lnup 'sport = :#{port}'") do
       its(:stdout) { should match(/rsyslogd/) }
     end
