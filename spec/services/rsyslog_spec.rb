@@ -48,8 +48,9 @@ if service_status == 'enabled'
       end
     end
 
-    describe port(port) do
-      it { should be_listening }
+    # 514 is shared with redborder-syslog2kafka: rsyslog keeps 127.0.0.1 when that one is enabled
+    describe command("ss -H -lnup 'sport = :#{port}'") do
+      its(:stdout) { should match(/rsyslogd/) }
     end
 
     it 'should be resolved by its .service name (/etc/hosts)' do
