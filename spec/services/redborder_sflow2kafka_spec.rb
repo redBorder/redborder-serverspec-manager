@@ -57,12 +57,9 @@ if service_status == 'enabled'
       its(:exit_status) { should eq 0 }
     end
 
-    describe 'Registered in consul' do
-      registration = consul_registration(service)
-      registration.each do |node, registered|
-        it "Should be registered and enabled on #{node}" do
-          expect(registered).to be true
-        end
+    describe "#{service}.service in /etc/hosts" do
+      it 'should resolve to the managers that run the service' do
+        expect(service_name_resolvable?(service)).to be true
       end
     end
   end
