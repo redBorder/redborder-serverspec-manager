@@ -73,6 +73,7 @@ describe 'Check existence of not allowed open ports' do
       '7980/tcp',   # (http2k)
       '7983/tcp',   # (redborder-netflow2kafka health)
       '7984/tcp',   # (redborder-sflow2kafka health)
+      '7985/tcp',   # (redborder-syslog2kafka health)
       '8001/tcp',   # (consul)
       '8081/tcp',   # (druid coordinator)
       '8083/tcp',   # (druid historical)
