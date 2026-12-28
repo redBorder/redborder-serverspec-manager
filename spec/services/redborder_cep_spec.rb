@@ -10,7 +10,9 @@ packages = %w[
 
 service = 'redborder-cep'
 config_file = '/etc/redborder-cep/config.yml'
-port = 443
+# The REST API of redborder-cep (cep_port of cookbook-rb-cep), on the sync address of the node. The
+# webui calls it directly (<node>.node:8478): 443 is nginx, open in every manager with or without the CEP
+port = 8478
 
 describe "Checking packages for #{service}..." do
   packages.each do |package|
