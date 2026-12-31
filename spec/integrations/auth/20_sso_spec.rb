@@ -7,13 +7,13 @@ require_relative '../integrations_helper'
 # an ndr_* group is refused. Enabling SSO changes the authentication of the
 # cluster (Chef): it is disabled again at the end.
 #
-# The webui reads the companies of the SSO users from
-# config/sso_user_sensor_map.yml, which Chef writes (empty by default): during
-# the test chef-client is stopped in this node and the company of the lab
-# (and CPD) are mapped to the root domain; both are put back at the end
+# The webui maps the company of an SSO user (attribute of the IdP) to a
+# domain with config/sso_user_sensor_map.yml, which Chef writes from the
+# domains with an SSO organization name: the test creates an organization
+# with the company of the lab as SSO organization name, with the forms of
+# the webui, and removes it at the end
 module SsoTest
   SENSOR_MAP = '/var/www/rb-rails/config/sso_user_sensor_map.yml'
-  SENSOR_MAP_BACKUP = '/var/www/rb-rails/tmp/sso_user_sensor_map.yml.integrations_test'
 end
 
 describe 'SSO login (SAML)' do
@@ -68,9 +68,7 @@ describe 'SSO login (SAML)' do
         end
         @sso_trace << "validation in the manager: #{check}"
         webui_nodes.each do |node|
-          state = node_run(node, "grep -v '^#' #{SsoTest::SENSOR_MAP}; " \
-                                 'systemctl show webui -p ActiveEnterTimestamp').last
-          @sso_trace << "#{node}: #{state.split("\n").join(' / ')}"
+          @sso_trace << "#{node}: #{sensor_map(node).lines.grep_v(/^#/).map(&:strip).join(' / ')}"
         end
       end
     else
@@ -80,36 +78,56 @@ describe 'SSO login (SAML)' do
     session
   end
 
+  # The organization of the SSO users: created with the form of a new
+  # organization, and its SSO organization name set in its edit page
+  def create_sso_domain(company)
+    parent = manager('root_domain')['id']
+    domain = nil
+    # Service provider > namespace > organization
+    IntegrationsLab::TEST_DOMAINS.each do |(type, name)|
+      webui.submit("/domain/new?domain_type=#{type}&id=#{parent}", '/sensors',
+                   'sensor[name]' => name, 'sensor[parent_id]' => parent.to_s)
+      domain = manager('domain', 'name' => name)
+      raise "the domain #{name} (type #{type}) was not created under #{parent}" unless domain['exists']
+
+      parent = domain['id']
+    end
+
+    webui.submit("/sensors/#{domain['id']}/edit", "/sensors/#{domain['id']}",
+                 '[role][redborder][sso_idp_organization_name]' => company,
+                 # The JS of the page fills it: empty, the update fails (JSON.parse(''))
+                 'namespace_rules' => nil)
+    manager('domain', 'name' => IntegrationsLab::TEST_DOMAIN)
+  end
+
+  def sensor_map(node)
+    node_run(node, "cat #{SsoTest::SENSOR_MAP}").last
+  end
+
   before(:all) do
     IntegrationsLab::STATE[:extra_emails] = Array(IntegrationsLab::STATE[:extra_emails]) |
                                             lab['sso']['users'].values.map { |u| u['email'] }
     expect(save_sso('1').join(' ')).not_to match(/error|invalid/i)
-    wait_auth_mode('saml')
-
-    # In every node of the webui (nginx balances among them)
-    domain = manager('root_domain')['id']
-    map = ['CPD', lab['sso']['company']].uniq.map { |company| "#{company}: #{domain}\n" }.join
-    @chef_stopped = []
-    webui_nodes.each do |node|
-      @chef_stopped << node if node_run(node, 'systemctl is-active chef-client').first.to_i.zero?
-      node_sh(node, 'systemctl stop chef-client')
-      node_sh(node, "cp -p #{SsoTest::SENSOR_MAP} #{SsoTest::SENSOR_MAP_BACKUP}")
-      node_sh(node, "printf '%s' '#{map}' >> #{SsoTest::SENSOR_MAP}")
-      node_sh(node, 'systemctl restart webui')
+    @domain = create_sso_domain(lab['sso']['company'])
+    # One Chef run brings both: the SAML mode and the map of the organization
+    entry = /^#{Regexp.escape(lab['sso']['company'])}: #{@domain['id']}$/
+    wait_chef('SAML with the organization of the SSO users') do |node|
+      auth_mode(node) == 'saml' && sensor_map(node).match?(entry)
     end
-    eventually(timeout: 300, every: 10) { webui_up? }
-    # The webui of the other nodes too (nginx skips one that does not answer)
-    sleep 30
   end
 
   after(:all) do
-    webui_nodes.each do |node|
-      backup = SsoTest::SENSOR_MAP_BACKUP
-      node_run(node, "test -f #{backup} && mv -f #{backup} #{SsoTest::SENSOR_MAP}")
-      node_sh(node, 'systemctl start chef-client') if Array(@chef_stopped).include?(node)
-    end
+    delete_test_domains
     save_sso('0')
-    wait_auth_mode('database')
+    wait_chef('the database login without the organization of the test') do |node|
+      auth_mode(node) == 'database' && !sensor_map(node).include?(IntegrationsLab::TEST_DOMAIN) &&
+        (@domain.nil? || !sensor_map(node).match?(/: #{@domain['id']}$/))
+    end
+  end
+
+  it 'creates the organization of the SSO users with its SSO organization name' do
+    expect(@domain['exists']).to be(true)
+    expect(@domain['sso_organization']).to eq(lab['sso']['company'])
   end
 
   it 'saves the settings of the IdP' do
@@ -128,6 +146,7 @@ describe 'SSO login (SAML)' do
     user = manager('user', 'login' => lab['sso']['users']['sso-admin']['email'])
     expect(user['exists']).to be(true)
     expect(user['role']).to eq('administrator')
+    expect(user['sensor_id']).to eq(@domain['id'])
     expect(user['created_by_sso']).to match(/\A(1|true)\z/)
   end
 
