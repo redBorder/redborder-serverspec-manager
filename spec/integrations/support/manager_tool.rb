@@ -91,7 +91,7 @@ module ManagerTool
 
     { exists: true, login: user.login, email: user.email, role: user.role.to_s,
       locked: user.respond_to?(:access_locked?) ? user.access_locked? : !user.locked_at.nil?,
-      created_by_sso: user.try(:created_by_sso).to_s }
+      created_by_sso: user.try(:created_by_sso).to_s, sensor_id: user.sensor_id }
   end
 
   def settings(args)
@@ -194,6 +194,21 @@ module ManagerTool
       sp_entity_id: settings.sp_entity_id, attributes: safely({}) { response.attributes.all.to_h },
       sensor_map: RedBorder::SSO_USER_SENSOR_MAP,
       authentication_mode: RedBorder::CONFIG[:authentication_mode] }
+  end
+
+  # A domain by name, with the SSO organization of its Chef role
+  def domain(args)
+    sensor = Sensor.find_by(name: args['name'], type: Sensor::DOMAIN)
+    return { exists: false } unless sensor
+
+    { exists: true, id: sensor.id, domain_type: sensor.domain_type, parent_id: sensor.parent_id,
+      sso_organization: sensor.chef_role.override_attributes.dig('redborder', 'sso_idp_organization_name') }
+  end
+
+  # The domain of a test, with its Chef role
+  def delete_domain(args)
+    sensors = Sensor.where(name: args['name'], type: Sensor::DOMAIN)
+    { deleted: sensors.map(&:destroy).size }
   end
 
   # A value of a SAML response that may not parse

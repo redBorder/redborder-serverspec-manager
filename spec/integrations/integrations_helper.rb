@@ -153,13 +153,16 @@ module IntegrationsLab
   # ldap_enabled and sso_enabled): runs it until the webui of this node has
   # the mode, and waits for the webui to answer again (Chef restarts it)
   def wait_auth_mode(mode, timeout: 900)
+    wait_chef("the authentication mode #{mode}", timeout: timeout) { |node| auth_mode(node) == mode }
+  end
+
+  # Runs Chef until the block is true in every node of the webui (the requests
+  # go to any of them), and waits for the webui to answer again (Chef restarts
+  # it when its configuration changes)
+  def wait_chef(what, timeout: 900, &done)
     deadline = Time.now + timeout
-    # Every node of the webui: the requests go to any of them
-    until webui_nodes.all? { |node| auth_mode(node) == mode }
-      if Time.now > deadline
-        modes = webui_nodes.to_h { |node| [node, auth_mode(node)] }
-        raise "the authentication mode is #{modes}, not #{mode}, after #{timeout} s"
-      end
+    until webui_nodes.all?(&done)
+      raise "not #{what} in every node after #{timeout} s" if Time.now > deadline
 
       chef_client_everywhere
       sleep 60
@@ -349,12 +352,15 @@ class WebuiSession
 
     fields = form_fields(html, action)
     values.each do |name, value|
+      next if value.nil? && !fields.key?(name)
       raise "#{page_path} has no field #{name}" unless fields.key?(name) || html.include?("name=\"#{name}\"")
 
       # nil: the field is not sent (one that the JS of the page fills)
       value.nil? ? fields.delete(name) : fields[name] = value
     end
-    fields['authenticity_token'] = csrf(html)
+    # A page loaded in a modal (data-remote form) has no token: the browser
+    # sends the one of the page that opened it
+    fields['authenticity_token'] = csrf(html) || csrf(get('/users/edit').body)
     request(:post, action, form: fields)
     raise "#{action}: HTTP #{@last.code}" if @last.code.to_i >= 500
 
@@ -376,6 +382,11 @@ end
 
 module IntegrationsLab
   DEVICE_SOURCES = %w[GLPI Zabbix].freeze
+  # The domains of the SSO test: the organization of the SSO users (company
+  # of the IdP) hangs from a namespace of a service provider, as in the tree
+  # of the webui. In the order they are created
+  TEST_DOMAINS = [[6, 'Integrations test SP'], [8, 'Integrations test NS'], [2, 'Integrations test CPD']].freeze
+  TEST_DOMAIN = TEST_DOMAINS.last.last
 
   module_function
 
@@ -412,8 +423,15 @@ module IntegrationsLab
     manager('devices', 'source' => source, 'after_id' => STATE.fetch(:max_device_id))
   end
 
+  # The deepest first
+  def delete_test_domains
+    TEST_DOMAINS.reverse_each { |(_type, name)| manager('delete_domain', 'name' => name) }
+  end
+
   def finish(extra_logins: [], extra_emails: [])
     manager('delete_test_incidents')
+    # The domains of the SSO test, if a run stopped before removing them
+    delete_test_domains
     if STATE[:max_device_id]
       DEVICE_SOURCES.each do |source|
         manager('delete_devices', 'source' => source, 'after_id' => STATE[:max_device_id])
