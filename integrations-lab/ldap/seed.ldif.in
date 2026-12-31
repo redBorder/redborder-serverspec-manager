@@ -1,0 +1,57 @@
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=sede,ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: sede
+
+dn: ou=norte,ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: norte
+
+dn: ou=groups,dc=example,dc=org
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=alice,ou=sede,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: alice
+cn: Alice Admin
+sn: Admin
+displayName: Alice Admin
+mail: alice@example.org
+userPassword: @ALICE@
+
+dn: uid=bob,ou=norte,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: bob
+cn: Bob Analyst
+sn: Analyst
+displayName: Bob Analyst
+mail: bob@example.org
+userPassword: @BOB@
+
+dn: uid=carol,ou=sede,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: carol
+cn: Carol Oldgroup
+sn: Oldgroup
+displayName: Carol Oldgroup
+mail: carol@example.org
+userPassword: @CAROL@
+
+dn: cn=rb-admins,ou=groups,dc=example,dc=org
+objectClass: groupOfUniqueNames
+cn: rb-admins
+uniqueMember: uid=alice,ou=sede,ou=people,dc=example,dc=org
+
+dn: cn=rb-analysts,ou=groups,dc=example,dc=org
+objectClass: groupOfUniqueNames
+cn: rb-analysts
+uniqueMember: uid=bob,ou=norte,ou=people,dc=example,dc=org
+
+dn: cn=rb-admins-old,ou=groups,dc=example,dc=org
+objectClass: groupOfUniqueNames
+cn: rb-admins-old
+uniqueMember: uid=carol,ou=sede,ou=people,dc=example,dc=org

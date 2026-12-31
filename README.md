@@ -80,3 +80,18 @@ spec/
 └── helpers/
     ├── ...  # Place your helper-related tests here
 ```
+## Integration tests
+
+`spec/integrations` tests the integrations of the webui (GLPI, Zabbix, Incidents to STIX, Incidents to syslog, API call, Trend Micro, OTRS) and the LDAP and SSO logins against the services of the integrations lab (`integrations-lab/`, a docker compose with OpenLDAP, GLPI, Znuny, a TAXII server, Zabbix, Keycloak and mocks). They are not part of `rake spec`:
+
+```cmd
+TARGET_HOST=<manager> rake spec:integrations        # integrations, about 12 min
+TARGET_HOST=<manager> rake spec:integrations_auth   # LDAP and SSO logins, about 20 min
+```
+
+- **LAB_HOST**: machine of the lab (default 10.0.209.19); its `state/lab.json` is read over SSH (root, **LAB_PASSWORD**), or from the file **LAB_JSON**.
+- Each integration is configured with the forms of the webui, as a user does, with a temporary administrator. The jobs and actions are run in the manager (`rails runner`), and the result is checked in the lab or in the manager.
+- At the end everything is put back: the integrations, the SSO settings and the authentication of the cluster, plus the users, incidents and devices that the tests created.
+- `spec:integrations_auth` changes the authentication of the whole cluster (Chef runs on every node and restarts the webui). Run it on a test cluster only, after the other tests. nginx balances the webui among the managers: what the SSO test prepares (the companies of `sso_user_sensor_map.yml`, chef-client stopped meanwhile) is done in every node of the upstream, over SSH with the same credentials.
+
+The lab: see `integrations-lab/README.md`.

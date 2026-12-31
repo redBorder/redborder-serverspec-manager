@@ -1,0 +1,6 @@
+inherit_from: ../../.rubocop.yml
+
+# The helpers of the integration tests drive a browser session (redirects,
+# cookies, forms) and the webui of the manager: long methods by nature
+Metrics:
+  Enabled: false
