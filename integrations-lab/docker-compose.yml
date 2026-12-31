@@ -1,0 +1,151 @@
+# Integrations lab for the redBorder Nightly: the services the webui
+# integrations talk to, with test data. Started and configured by setup.sh.
+name: integrations-lab
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  ldap:
+    <<: *restart
+    image: docker.io/osixia/openldap:1.5.0
+    hostname: ldap.lab
+    environment:
+      LDAP_ORGANISATION: Example
+      LDAP_DOMAIN: example.org
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD}
+      LDAP_READONLY_USER: "true"
+      LDAP_READONLY_USER_PASSWORD: ${LDAP_READONLY_PASSWORD}
+      LDAP_TLS_CRT_FILENAME: ldap.crt
+      LDAP_TLS_KEY_FILENAME: ldap.key
+      LDAP_TLS_CA_CRT_FILENAME: ca.crt
+      LDAP_TLS_VERIFY_CLIENT: never
+    volumes:
+      - ./state/certs:/container/service/slapd/assets/certs
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+    ports: ["389:389", "636:636"]
+
+  glpi-db:
+    <<: *restart
+    image: docker.io/library/mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: ${GLPI_DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: glpi
+      MARIADB_USER: glpi
+      MARIADB_PASSWORD: ${GLPI_DB_PASSWORD}
+    volumes: [glpi-db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 30
+
+  glpi:
+    <<: *restart
+    image: docker.io/glpi/glpi:10.0
+    depends_on: { glpi-db: { condition: service_healthy } }
+    environment:
+      GLPI_DB_HOST: glpi-db
+      GLPI_DB_PORT: "3306"
+      GLPI_DB_NAME: glpi
+      GLPI_DB_USER: glpi
+      GLPI_DB_PASSWORD: ${GLPI_DB_PASSWORD}
+    volumes: [glpi-files:/var/glpi]
+    ports: ["8080:80"]
+
+  znuny-db:
+    <<: *restart
+    image: docker.io/library/mariadb:10.11
+    command: ["--max-allowed-packet=64M", "--innodb-log-file-size=256M", "--character-set-server=utf8", "--collation-server=utf8_general_ci"]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ZNUNY_DB_ROOT_PASSWORD}
+    volumes: [znuny-db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 30
+
+  znuny:
+    <<: *restart
+    image: docker.io/juanluisbaptiste/znuny:latest
+    depends_on: { znuny-db: { condition: service_healthy } }
+    environment:
+      OTRS_DB_HOST: znuny-db
+      MYSQL_ROOT_PASSWORD: ${ZNUNY_DB_ROOT_PASSWORD}
+      OTRS_DB_PASSWORD: ${ZNUNY_DB_PASSWORD}
+      OTRS_ROOT_PASSWORD: ${ZNUNY_ROOT_PASSWORD}
+      OTRS_HOSTNAME: znuny.lab
+      OTRS_LANGUAGE: en
+    ports: ["8081:80"]
+
+  taxii:
+    <<: *restart
+    build: ./taxii
+    image: integrations-lab/taxii:local
+    volumes: [./state/taxii:/data]
+    ports: ["8082:5000"]
+
+  zabbix-db:
+    <<: *restart
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+    volumes: [zabbix-db:/var/lib/postgresql/data]
+
+  zabbix-server:
+    <<: *restart
+    image: docker.io/zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    depends_on: [zabbix-db]
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+
+  zabbix-web:
+    <<: *restart
+    image: docker.io/zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    depends_on: [zabbix-server]
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZABBIX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+      PHP_TZ: UTC
+    ports: ["8083:8080"]
+
+  # SAML identity provider for the SSO login (realm redborder)
+  keycloak:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.8
+    command: ["start-dev", "--http-port=8085"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://${LAB_HOST}:8085
+      KC_HEALTH_ENABLED: "true"
+    volumes: [keycloak-data:/opt/keycloak/data]
+    ports: ["8085:8085"]
+
+  # Syslog receiver (514 tcp/udp), HTTP echo server (/echo/...) and Deep
+  # Security API mock (/dsm/...); what they received is in /_received/...
+  mocks:
+    <<: *restart
+    build: ./mocks
+    image: integrations-lab/mocks:local
+    environment:
+      DSM_API_KEY: ${DSM_API_KEY}
+      MOCKS_TOKEN: ${MOCKS_TOKEN}
+    ports: ["514:5514/tcp", "514:5514/udp", "8084:8084"]
+
+volumes:
+  ldap-data:
+  ldap-config:
+  glpi-db:
+  glpi-files:
+  znuny-db:
+  zabbix-db:
+  keycloak-data:

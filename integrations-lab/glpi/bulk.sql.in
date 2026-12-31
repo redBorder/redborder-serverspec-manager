@@ -1,0 +1,20 @@
+-- @COUNT@ more computers, each with a port, MAC, IP and OS (GLPI performance test)
+SET @c0 = (SELECT COALESCE(MAX(id), 0) FROM glpi_computers);
+SET @p0 = (SELECT COALESCE(MAX(id), 0) FROM glpi_networkports);
+SET @n0 = (SELECT COALESCE(MAX(id), 0) FROM glpi_networknames);
+SET @os = (SELECT id FROM glpi_operatingsystems WHERE name = 'Rocky Linux 9' LIMIT 1);
+INSERT INTO glpi_computers (name, entities_id, date_creation, date_mod)
+  SELECT CONCAT('bulk-', LPAD(seq, 5, '0')), 0, NOW(), NOW() FROM seq_1_to_@COUNT@;
+INSERT INTO glpi_networkports (items_id, itemtype, entities_id, logical_number, name, instantiation_type, mac, date_creation, date_mod)
+  SELECT id, 'Computer', 0, 1, 'eth0', 'NetworkPortEthernet',
+         CONCAT('aa:bb:cd:', LPAD(HEX(id DIV 65536), 2, '0'), ':', LPAD(HEX((id DIV 256) MOD 256), 2, '0'), ':', LPAD(HEX(id MOD 256), 2, '0')), NOW(), NOW()
+  FROM glpi_computers WHERE id > @c0;
+INSERT INTO glpi_networkportethernets (networkports_id) SELECT id FROM glpi_networkports WHERE id > @p0;
+INSERT INTO glpi_networknames (entities_id, items_id, itemtype, name, date_creation, date_mod)
+  SELECT 0, id, 'NetworkPort', CONCAT('n', items_id), NOW(), NOW() FROM glpi_networkports WHERE id > @p0;
+INSERT INTO glpi_ipaddresses (entities_id, items_id, itemtype, version, name, binary_0, binary_1, binary_2, binary_3, mainitems_id, mainitemtype)
+  SELECT 0, nn.id, 'NetworkName', 4, CONCAT('10.30.', np.items_id DIV 256 MOD 256, '.', np.items_id MOD 256), 0, 0, 65535,
+         (10 << 24) + (30 << 16) + (np.items_id MOD 65536), np.items_id, 'Computer'
+  FROM glpi_networknames nn JOIN glpi_networkports np ON np.id = nn.items_id WHERE nn.id > @n0;
+INSERT INTO glpi_items_operatingsystems (items_id, itemtype, operatingsystems_id, entities_id, date_creation, date_mod)
+  SELECT id, 'Computer', @os, 0, NOW(), NOW() FROM glpi_computers WHERE id > @c0 AND @os IS NOT NULL;
