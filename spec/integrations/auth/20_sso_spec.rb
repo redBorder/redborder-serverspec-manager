@@ -108,12 +108,13 @@ describe 'SSO login (SAML)' do
     IntegrationsLab::STATE[:extra_emails] = Array(IntegrationsLab::STATE[:extra_emails]) |
                                             lab['sso']['users'].values.map { |u| u['email'] }
     expect(save_sso('1').join(' ')).not_to match(/error|invalid/i)
+    # Saving the settings wakes up Chef, which restarts the webui with the
+    # SAML mode: the forms of the domains are used after that restart
+    wait_auth_mode('saml')
     @domain = create_sso_domain(lab['sso']['company'])
-    # One Chef run brings both: the SAML mode and the map of the organization
+    # The next Chef run writes the map of the organization (and restarts the webui)
     entry = /^#{Regexp.escape(lab['sso']['company'])}: #{@domain['id']}$/
-    wait_chef('SAML with the organization of the SSO users') do |node|
-      auth_mode(node) == 'saml' && sensor_map(node).match?(entry)
-    end
+    wait_chef('the organization of the SSO users in the SSO map') { |node| sensor_map(node).match?(entry) }
   end
 
   after(:all) do

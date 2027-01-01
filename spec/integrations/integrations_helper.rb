@@ -259,8 +259,7 @@ class WebuiSession
       req['Cookie'] = jar(uri).map { |k, v| "#{k}=#{v}" }.join('; ') if jar(uri).any?
       headers.each { |k, v| req[k] = v }
       req.set_form_data(form) if form
-      res = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', verify_mode: OpenSSL::SSL::VERIFY_NONE,
-                                                open_timeout: 15, read_timeout: 120) { |h| h.request(req) }
+      res = send_request(uri, req, retry_restart: method == :get)
       Array(res.get_fields('set-cookie')).each do |c|
         name, value = c.split(';').first.split('=', 2)
         jar(uri)[name] = value
@@ -278,6 +277,23 @@ class WebuiSession
 
   def get(path)
     request(:get, path)
+  end
+
+  # Chef restarts the webui when its configuration changes (e.g. the
+  # authentication mode), at any moment of a test: nginx answers 502 while it
+  # starts (in a cluster it sends the request to another manager). A GET is
+  # tried again for up to 3 minutes; a POST is never repeated
+  WEBUI_RESTARTING = %w[502 503 504].freeze
+
+  def send_request(uri, req, retry_restart: false)
+    deadline = Time.now + 180
+    loop do
+      res = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', verify_mode: OpenSSL::SSL::VERIFY_NONE,
+                                                open_timeout: 15, read_timeout: 120) { |h| h.request(req) }
+      return res unless retry_restart && WEBUI_RESTARTING.include?(res.code) && Time.now < deadline
+
+      sleep 5
+    end
   end
 
   def csrf(html)
